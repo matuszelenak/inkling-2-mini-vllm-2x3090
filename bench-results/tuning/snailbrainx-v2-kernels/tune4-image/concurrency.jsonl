@@ -1,0 +1,8 @@
+{"label": "tune4 image 11-29", "concurrency": 1, "kind": "mixed", "tokens": 512, "agg_tps": 312.7807708345987, "per_stream_tps": 312.16987089156237}
+{"label": "tune4 image 11-29", "concurrency": 2, "kind": "mixed", "tokens": 1024, "agg_tps": 356.24720907839264, "per_stream_tps": 221.89008796959774}
+{"label": "tune4 image 11-29", "concurrency": 4, "kind": "mixed", "tokens": 2048, "agg_tps": 530.4473929886794, "per_stream_tps": 157.8708171150028}
+{"label": "tune4 image 11-29", "concurrency": 8, "kind": "mixed", "tokens": 4096, "agg_tps": 783.0052647250207, "per_stream_tps": 114.81542656838305}
+{"label": "tune4 image rerun", "concurrency": 1, "kind": "mixed", "tokens": 512, "agg_tps": 298.572464888445, "per_stream_tps": 297.98931554295973}
+{"label": "tune4 image rerun", "concurrency": 2, "kind": "mixed", "tokens": 1024, "agg_tps": 355.3963726621236, "per_stream_tps": 221.40180704210582}
+{"label": "tune4 image rerun", "concurrency": 4, "kind": "mixed", "tokens": 2048, "agg_tps": 567.8139697710462, "per_stream_tps": 159.3089243985319}
+{"label": "tune4 image rerun", "concurrency": 8, "kind": "mixed", "tokens": 4096, "agg_tps": 811.7872205384675, "per_stream_tps": 113.55655435754734}

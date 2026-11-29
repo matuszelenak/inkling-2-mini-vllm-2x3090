@@ -1,7 +1,10 @@
-# Only the two scripts, the tuning patch and its token ranking go into the build context.
+# Only the two scripts, the tuning patch, its token ranking and the CUDA extension source go into the build context.
 *
 !install_sm86_kernels.py
 !apply_sm86_patch.py
 !patches
 !patches/sm86-tune.diff
 !patches/draft_vocab_rank.json
+!csrc
+!csrc/inkling_sm80_cuda.cu
+!csrc/build.sh

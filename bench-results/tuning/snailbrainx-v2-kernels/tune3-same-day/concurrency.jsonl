@@ -1,0 +1,4 @@
+{"label": "tune3 11-29", "concurrency": 1, "kind": "mixed", "tokens": 512, "agg_tps": 257.11229481444553, "per_stream_tps": 256.61012236363604}
+{"label": "tune3 11-29", "concurrency": 2, "kind": "mixed", "tokens": 1024, "agg_tps": 356.95388411584673, "per_stream_tps": 194.77469897081852}
+{"label": "tune3 11-29", "concurrency": 4, "kind": "mixed", "tokens": 2048, "agg_tps": 535.3114160172877, "per_stream_tps": 147.73151473833417}
+{"label": "tune3 11-29", "concurrency": 8, "kind": "mixed", "tokens": 4096, "agg_tps": 752.5432776566798, "per_stream_tps": 103.8968630426994}

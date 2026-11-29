@@ -1,0 +1,78 @@
+== ALL_ON | GPU KV cache size: 227,840 tokens
+  code        263.2  233.2-293.1      2.86    10.79  0.70 0.45 0.31 0.20 0.11 0.07 0.03
+  prose       198.1  196.4-199.7      2.03    10.22  0.51 0.27 0.13 0.06 0.03 0.03 0.01
+  deep 8000    pp   8838.9 tok/s  ttft   0.92  tg  474.04  found 5/5
+  deep 8000    pp   8829.3 tok/s  ttft   0.93  tg  484.31  found 5/5
+  deep 24000   pp   8405.7 tok/s  ttft   2.88  tg  504.52  found 5/5
+  deep 64000   pp   7423.2 tok/s  ttft   8.65  tg  429.08  found 5/5
+== NO_FI_FAR | GPU KV cache size: 235,498 tokens
+  code        262.9  232.9-292.9      2.86    10.83  0.70 0.45 0.30 0.20 0.11 0.07 0.03
+  prose       197.8  196.2-199.3      2.03    10.23  0.51 0.27 0.13 0.06 0.03 0.03 0.01
+  deep 8000    pp   8769.6 tok/s  ttft   0.93  tg  440.52  found 5/5
+  deep 8000    pp   8765.3 tok/s  ttft   0.93  tg  497.15  found 5/5
+  deep 24000   pp   8276.6 tok/s  ttft   2.92  tg  483.48  found 5/5
+  deep 64000   pp   7233.0 tok/s  ttft   8.87  tg  421.78  found 5/5
+== NO_CAUSAL_FI | GPU KV cache size: 227,840 tokens
+  code        262.6  232.8-292.4      2.86    10.81  0.70 0.45 0.31 0.20 0.11 0.07 0.03
+  prose       197.5  195.9-199.0      2.03    10.25  0.51 0.27 0.13 0.06 0.03 0.03 0.01
+  deep 8000    pp   8798.9 tok/s  ttft   0.93  tg  485.72  found 5/5
+  deep 8000    pp   8802.7 tok/s  ttft   0.93  tg  469.98  found 5/5
+  deep 24000   pp   8394.8 tok/s  ttft   2.88  tg  504.18  found 5/5
+  deep 64000   pp   7427.3 tok/s  ttft   8.64  tg  416.90  found 5/5
+== NO_FUSED_SITU | GPU KV cache size: 243,157 tokens
+  code        257.9  229.1-286.7      2.83    10.89  0.69 0.45 0.30 0.19 0.11 0.06 0.02
+  prose       196.7  195.5-197.8      2.03    10.31  0.51 0.27 0.13 0.07 0.03 0.03 0.01
+  deep 8000    pp   8641.8 tok/s  ttft   0.95  tg  482.08  found 5/5
+  deep 8000    pp   8641.6 tok/s  ttft   0.95  tg  468.74  found 5/5
+  deep 24000   pp   8223.2 tok/s  ttft   2.94  tg  511.75  found 5/5
+  deep 64000   pp   7278.9 tok/s  ttft   8.82  tg  441.85  found 5/5
+== NO_CUDA_ROUTE | GPU KV cache size: 227,840 tokens
+  code        261.6  232.9-290.3      2.85    10.82  0.70 0.45 0.30 0.19 0.11 0.07 0.03
+  prose       198.4  196.7-200.1      2.04    10.24  0.50 0.27 0.14 0.07 0.03 0.03 0.01
+  deep 8000    pp   8805.2 tok/s  ttft   0.93  tg  483.08  found 5/5
+  deep 8000    pp   8795.9 tok/s  ttft   0.93  tg  470.25  found 5/5
+  deep 24000   pp   8367.3 tok/s  ttft   2.89  tg  503.35  found 5/5
+  deep 64000   pp   7396.6 tok/s  ttft   8.68  tg  427.35  found 5/5
+== NO_CUDA_CONVMIX | GPU KV cache size: 227,840 tokens
+  code        256.3  255.3-257.3      2.86    11.14  0.66 0.46 0.31 0.22 0.12 0.07 0.03
+  prose       199.8  191.4-208.2      2.08    10.40  0.52 0.28 0.15 0.06 0.03 0.03 0.01
+  deep 8000    pp   8615.0 tok/s  ttft   0.95  tg  428.26  found 5/5
+  deep 8000    pp   8581.7 tok/s  ttft   0.95  tg  479.66  found 5/5
+  deep 24000   pp   8179.5 tok/s  ttft   2.96  tg  517.35  found 5/5
+  deep 64000   pp   7237.5 tok/s  ttft   8.87  tg  425.04  found 5/5
+== NO_RANK2_BANK | GPU KV cache size: 220,820 tokens
+  code        261.9  231.5-292.4      2.85    10.82  0.70 0.45 0.30 0.20 0.11 0.07 0.03
+  prose       197.6  196.0-199.3      2.03    10.24  0.51 0.27 0.13 0.06 0.03 0.03 0.01
+  deep 8000    pp   8643.8 tok/s  ttft   0.95  tg  462.42  found 5/5
+  deep 8000    pp   8635.4 tok/s  ttft   0.95  tg  483.84  found 5/5
+  deep 24000   pp   8225.5 tok/s  ttft   2.94  tg  504.56  found 5/5
+  deep 64000   pp   7266.7 tok/s  ttft   8.83  tg  433.61  found 5/5
+== NO_BATCHED_BANK | GPU KV cache size: 229,754 tokens
+  code        259.5  253.0-266.0      2.87    11.04  0.74 0.47 0.31 0.20 0.09 0.04 0.01
+  prose       196.6  191.8-201.3      2.02    10.27  0.52 0.26 0.13 0.06 0.03 0.02 0.01
+  deep 8000    pp   8813.4 tok/s  ttft   0.93  tg  414.87  found 5/5
+  deep 8000    pp   8797.8 tok/s  ttft   0.93  tg  468.09  found 5/5
+  deep 24000   pp   8361.8 tok/s  ttft   2.89  tg  502.44  found 5/5
+  deep 64000   pp   7387.5 tok/s  ttft   8.69  tg  430.79  found 5/5
+== NO_HYBRID_BLEND | GPU KV cache size: 226,563 tokens
+  code        254.3  253.2-255.4      2.77    10.86  0.70 0.46 0.29 0.18 0.08 0.04 0.02
+  prose       195.7  190.3-201.0      2.01    10.27  0.51 0.26 0.11 0.06 0.03 0.03 0.01
+  deep 8000    pp   8541.8 tok/s  ttft   0.96  tg  432.00  found 5/5
+  deep 8000    pp   8518.9 tok/s  ttft   0.96  tg  484.60  found 5/5
+  deep 24000   pp   8140.6 tok/s  ttft   2.97  tg  500.27  found 5/5
+  deep 64000   pp   7212.7 tok/s  ttft   8.90  tg  444.81  found 5/5
+== NO_FUSED_PNCD | GPU KV cache size: 227,840 tokens
+  code        241.6  232.2-250.9      2.53    10.44  0.69 0.38 0.24 0.12 0.06 0.03 0.01
+  prose       194.0  188.9-199.1      1.97    10.12  0.50 0.24 0.12 0.05 0.03 0.02 0.01
+  deep 8000    pp   8813.7 tok/s  ttft   0.93  tg  447.95  found 5/5
+  deep 8000    pp   8783.6 tok/s  ttft   0.93  tg  487.87  found 5/5
+  deep 24000   pp   8368.8 tok/s  ttft   2.89  tg  502.07  found 5/5
+  deep 64000   pp   7380.2 tok/s  ttft   8.70  tg  434.06  found 5/5
+== NO_CUDA_DSPARK | GPU KV cache size: 227,840 tokens
+  code        261.4  231.5-291.4      2.86    10.89  0.70 0.45 0.30 0.20 0.11 0.07 0.03
+  prose       196.8  195.1-198.4      2.03    10.29  0.51 0.27 0.13 0.06 0.03 0.03 0.01
+  deep 8000    pp   8799.3 tok/s  ttft   0.93  tg  458.36  found 5/5
+  deep 8000    pp   8772.5 tok/s  ttft   0.93  tg  468.90  found 5/5
+  deep 24000   pp   8351.4 tok/s  ttft   2.90  tg  486.79  found 5/5
+  deep 64000   pp   7383.5 tok/s  ttft   8.69  tg  440.90  found 5/5
+SWEEP DONE
