@@ -10,15 +10,28 @@ vLLM does not run [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkli
   </picture>
 </p>
 
-> **Updated November 23, 2026.** A faster build since the first release, on the same weights and the same unquantized KV cache:
+> **Updated November 29, 2026.** A faster build, on the same weights, the same unquantized KV cache and stock cards. Most of the gain is other people's work: the second round of [snailbrainx](https://github.com/snailbrainx/inkling-2-mini-sm80)'s Ampere kernels now runs underneath this repo's tuning, with an NVLink all-gather adapted from [TheInfamousJrod](https://github.com/TheInfamousJrod/vllm-nvlink-pair-comm).
 >
-> - Prefill is about 13% faster on prompts of 8K tokens and up, and 3% to 13% faster on prompts of 1.5K to 7K. A cold 120K prompt reaches its first token in 20.5 seconds, down from 23.
-> - Decode with the drafter is about 7% faster: 183 to 328 tok/s depending on the kind of output, up from 170 to 306.
-> - The KV pool is larger, so the same cards can serve much longer windows if you change the flags: up to 426K with images and the drafter, or 590K text only. The default is still 196K.
-> - Images can be up to 3584×3584 px, up from about 2080×2080.
-> - Long-prompt numbers are now measured on plain prose. The first release measured them on repetitive text, which made decode with the drafter look faster at depth than it is.
+> - Prefill is about 9% faster at every prompt length. A cold 120K prompt reaches its first token in 18.8 seconds, down from 20.5.
+> - Decode without the drafter is 152 tok/s, up from 143. With the drafter it is 195 to 339 tok/s depending on the kind of output, up from 183 to 328.
+> - Eight requests at once give 783 to 812 tok/s in aggregate, up from 752 to 770.
+> - It isn't free: the KV pool at the default settings is 8% smaller, 227K tokens instead of 247K. The default 196K window still fits, and so do the long windows at smaller chunks.
+> - The first request at each new prompt length waits about 3 seconds while kernels compile. That happens once; they are cached afterwards.
 >
 > To pick it up: `git pull`, `docker compose build`, `docker compose up -d`. What changed and how it was checked is in [NOTES.md](NOTES.md#tuning) and [BENCH.md](BENCH.md).
+
+<details>
+<summary>Earlier: November 23, 2026</summary>
+
+A faster build since the first release, on the same weights and the same unquantized KV cache:
+
+- Prefill is about 13% faster on prompts of 8K tokens and up, and 3% to 13% faster on prompts of 1.5K to 7K. A cold 120K prompt reaches its first token in 20.5 seconds, down from 23.
+- Decode with the drafter is about 7% faster: 183 to 328 tok/s depending on the kind of output, up from 170 to 306.
+- The KV pool is larger, so the same cards can serve much longer windows if you change the flags: up to 426K with images and the drafter, or 590K text only. The default is still 196K.
+- Images can be up to 3584×3584 px, up from about 2080×2080.
+- Long-prompt numbers are now measured on plain prose. The first release measured them on repetitive text, which made decode with the drafter look faster at depth than it is.
+
+</details>
 
 [Full write up on the porting process](https://peaster.io/articles/local-LLMs/inkling-2-mini-first-impressions) and [Reddit discussion](https://www.reddit.com/r/LocalLLaMA/comments/1y2gxo7/inkling_absolutely_rips_200_toks_decode_6700/)
 
@@ -42,7 +55,7 @@ git clone https://github.com/peaster/inkling-2-mini-vllm-2x3090
 cd inkling-2-mini-vllm-2x3090
 
 hf download thinkingmachines/Inkling-2-Mini   # 20 GB into ~/.cache/huggingface
-docker compose build                          # pulls the 9.3 GiB base image, downloads one wheel, patches
+docker compose build                          # pulls the 9.3 GiB base image, downloads one wheel, patches, compiles two small CUDA extensions
 docker compose up -d
 docker compose logs -f                        # ready at "Application startup complete"
 ```
@@ -56,7 +69,7 @@ curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' -
 }'
 ```
 
-Boot takes about 40 seconds once everything is cached, and around 90 the first time (longer if the checkpoint sits on slow storage). The first long prompt after a cold boot is also a few seconds slow while kernels compile.
+Boot takes about 40 seconds once everything is cached, and around 90 the first time (longer if the checkpoint sits on slow storage). The first request at each new prompt length is also about 3 seconds slow while kernels compile; they are cached in the mounted cache directories after that.
 
 The checkpoint is read from `~/.cache/huggingface` and never downloaded at boot, so run the `hf download` step first. The API is on port 8000 with no key. There's a note in `docker-compose.yml` if you'd rather bind it to localhost.
 
@@ -72,8 +85,8 @@ The checkpoint is read from `~/.cache/huggingface` and never downloaded at boot,
 
 - The server takes 8 requests at once. While one of them is prefilling a long prompt, the others slow to a batch of tokens about every 1.3 seconds until it's done.
 
-- vLLM has its own Ampere PR open ([vllm-project/vllm#69165](https://github.com/vllm-project/vllm/pull/69165)). Once that ships in a release, I'll likely converge the configuration onto it.
+- vLLM's own Ampere path ([vllm-project/vllm#69165](https://github.com/vllm-project/vllm/pull/69165)) merged on November 27 and is in the nightlies. Once it ships in a release, I'll likely converge the configuration onto it.
 
 ## License
 
-Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). This repo holds no vLLM binaries and no weights: the build downloads the official image and one official wheel. Parts of the tuning patch are adapted from snailbrainx/inkling-2-mini-sm80 and Pento95/HyperInkling (both Apache-2.0). Inkling 2 Mini is released by Thinking Machines under Apache-2.0.
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). This repo holds no vLLM binaries and no weights: the build downloads the official image and one official wheel. Most of the tuning patch is adapted from snailbrainx/inkling-2-mini-sm80, and parts from Pento95/HyperInkling and TheInfamousJrod/vllm-nvlink-pair-comm (all Apache-2.0); `csrc/` is an unmodified copy from snailbrainx/inkling-2-mini-sm80. Inkling 2 Mini is released by Thinking Machines under Apache-2.0.

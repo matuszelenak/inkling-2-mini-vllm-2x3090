@@ -19,7 +19,7 @@ What the tuning in `patches/sm86-tune.diff` was measured with. Results: [BENCH.m
 | `ksum.py` | on profiler traces | GPU kernel time per decode step or prefill chunk, by kernel |
 | `mb_gemv.py` | inside the image, one free GPU | every small-matmul tile config that fits the card, per weight shape, against cuBLAS |
 | `mb_humming.py` | inside the image, one free GPU | expert-GEMM kernel configs at the real layer shape, against the library's heuristic |
-| `mb_align.py` | inside the image, one free GPU | the compiled expert-alignment op against the one-kernel version |
+| `mb_align.py` | inside an image up to `-tune3`, one free GPU | the compiled expert-alignment op against the one-kernel version. The current image ships a different alignment kernel (`_sm80/inkling_sm80_moe_align.py`) and no longer has the module this script imports |
 
 Step time is the number to tune on. It repeats to about 0.05 ms, while tok/s on one prompt swings by 10–30% between
 repeats because it depends on how many drafted tokens that particular text lets through.
@@ -34,8 +34,11 @@ tools/tune/gate.py longdecode http://localhost:8000 /tmp/long_ref.json 768
 tools/tune/bench_concurrency.py "label" /tmp/conc.jsonl --levels 1 2 4 8 16
 ```
 
-To A/B one tuning, restart the server with `INKLING_SM86_TUNE` set to `none`, `all`, or a comma list of
-`gemv, fold, seg3, ctrl, humming, humming_big, align, far, router, tiles, adaptive, dvocab`.
+To A/B one tuning, restart the server with `INKLING_SM86_TUNE` set to `all` or a comma list of
+`adaptive, dvocab, convtail, humming, router, tiles, nvlgather`, or with one adapted kernel switched off through
+`INKLING_SM80_NO_<NAME>=1` (`CUDA_CONVMIX`, `HYBRID_BLEND`, `FUSED_SITU`, `RANK2_BANK`, `BATCHED_BANK`, `FI_FAR`,
+`CAUSAL_FI`, `CUDA_ROUTE`, `CUDA_DSPARK`, `CUDA_MFG`, `FUSED_PNCD`, `FUSED_GUMBEL`). The first request at each new
+batch size waits about 3 s while kernels compile, so discard a warm-up pass.
 
 ## Microbenchmarks
 
@@ -43,12 +46,12 @@ They time kernels inside CUDA graphs, cycling through copies of the weights so e
 in the model. Stop the server first: they need one card to themselves.
 
 ```bash
-IMG=inkling-2-mini-vllm-2x3090:g7cb5dae22-tune2
+IMG=inkling-2-mini-vllm-2x3090:g7cb5dae22-tune3   # last run on this image; not re-run on -tune4
 run() { docker run --rm --gpus '"device=0"' --ipc host -v $PWD/tools/tune:/t "$@"; }
 run --entrypoint python3 $IMG /t/mb_gemv.py
 run -e INKLING_SM86_TUNE=none --entrypoint python3 $IMG /t/mb_humming.py 1 8 16      # tokens per step
 run -e INKLING_SM86_TUNE=none -e MS=64,96,128 -e NS=128,256 -e KS=64,128 -e STS=2,3 --entrypoint python3 $IMG /t/mb_humming.py 2048
-run --entrypoint python3 $IMG /t/mb_align.py
+run --entrypoint python3 $IMG /t/mb_align.py                                      # images up to -tune3 only
 ```
 
 ## Profiling
