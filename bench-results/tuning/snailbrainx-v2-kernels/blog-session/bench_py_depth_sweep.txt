@@ -1,0 +1,6 @@
+# tune4 image as shipped; vram at boot per card (MiB): 18564 18556; KV pool 226,563 tokens
+depth   2048: decode 244.8 tok/s | prefill   7459 tok/s (n=3, medians)
+depth   8192: decode 230.6 tok/s | prefill   8477 tok/s (n=3, medians)
+depth  32768: decode 218.0 tok/s | prefill   8013 tok/s (n=3, medians)
+depth  65536: decode 208.2 tok/s | prefill   7385 tok/s (n=3, medians)
+depth 131072: decode 185.4 tok/s | prefill   6369 tok/s (n=3, medians)
