@@ -8,21 +8,22 @@
 #
 # ASSUMES AN NVLINK BRIDGE between the two GPUs: custom all-reduce is on
 # (no --disable-custom-all-reduce, no NCCL_P2P_DISABLE, no
-# expandable_segments). The model does 96 all-reduces per token. Two cards
-# without a bridge have not been tested with this file (NOTES.md, "Other
-# setups").
+# expandable_segments). The model does 96 all-reduces per token, and with
+# custom all-reduce on, its all-gathers also go straight over the bridge.
+# Two cards without a bridge have not been tested with this file (NOTES.md,
+# "Other setups").
 #
-# Measured 2026-11-23 with the tuning patch (BENCH.md): 143 tok/s decode
-# without the drafter and 183-328 with it; 134 tok/s at 24K depth, 107 at
-# 120K; prefill 7,630 tok/s at 24K and 5,860 at 120K; 747-778 tok/s aggregate
-# at 8 requests; GSM8K-200 96.5-98.0% (193 to 196 of 200 across runs).
+# Measured 2026-11-29 on this image (-tune4): 152 tok/s decode without the
+# drafter and 195-339 with it; 141 tok/s at 24K depth, 112 at 120K; prefill
+# 8,370 tok/s at 24K and 6,380 at 120K; 783-812 tok/s aggregate at 8
+# requests; GSM8K-200 96.5-97.5% (193 to 195 of 200 across three runs).
 # ============================================================================
 services:
   vllm:
     build:
       context: .
       dockerfile: Dockerfile
-    image: inkling-2-mini-vllm-2x3090:g7cb5dae22-tune3
+    image: inkling-2-mini-vllm-2x3090:g7cb5dae22-tune4
     container_name: vllm-inkling-2-mini-26b-nvfp4-sm86
     command:
       - --model
@@ -37,7 +38,7 @@ services:
       - --tensor-parallel-size
       - "2"
       # === CONTEXT ===
-      # The KV pool at these settings is 246,986 tokens. 196,608 lets one
+      # The KV pool at these settings is 226,563 tokens. 196,608 lets one
       # request use most of it; filled to 190K in testing. Native is
       # 1,048,576. Text only, the pool is larger: 262,144 with the drafter
       # and 368,640 without it were booted and filled (NOTES.md, "Long
@@ -46,7 +47,7 @@ services:
       - "196608"
       # The prefill chunk. 8192 prefills 13% faster than 2048 at every depth;
       # 16384 adds 2% and takes most of the KV pool (BENCH.md). What 8192
-      # costs: the pool is 246,986 tokens instead of 391,858 at 2048, and
+      # costs: the pool is 226,563 tokens instead of about 383,000 at 2048, and
       # while one request prefills a long prompt the others get a token
       # batch about every 1.3 s instead of every 0.4 s.
       # Needs the tuning patch's conv-state cache: with INKLING_SM86_TUNE

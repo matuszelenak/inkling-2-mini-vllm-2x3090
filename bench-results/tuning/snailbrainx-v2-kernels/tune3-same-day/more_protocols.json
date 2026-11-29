@@ -1,0 +1,253 @@
+{
+ "label": "tune3 11-29",
+ "python": "3.12.0",
+ "lulakien": {
+  "published": {
+   "code": 313,
+   "explanation": 166,
+   "story": 126,
+   "streams": {
+    "2": 260,
+    "4": 339,
+    "8": 445
+   },
+   "prefill": {
+    "2000": 7480,
+    "16000": 7140,
+    "64000": 6280
+   }
+  },
+  "prefill": {
+   "2000": [
+    {
+     "n": 2000,
+     "prompt_tokens": 2000,
+     "wall_s": 0.2730018350002865,
+     "tok_s": 7325.95808375391
+    },
+    {
+     "n": 2000,
+     "prompt_tokens": 2000,
+     "wall_s": 0.27259506700011116,
+     "tok_s": 7336.889922513471
+    },
+    {
+     "n": 2000,
+     "prompt_tokens": 2000,
+     "wall_s": 0.27426703899982385,
+     "tok_s": 7292.163168033051
+    }
+   ],
+   "16000": [
+    {
+     "n": 16000,
+     "prompt_tokens": 16000,
+     "wall_s": 2.089020266999796,
+     "tok_s": 7659.092758816954
+    },
+    {
+     "n": 16000,
+     "prompt_tokens": 16000,
+     "wall_s": 2.0922664079998867,
+     "tok_s": 7647.209714223384
+    },
+    {
+     "n": 16000,
+     "prompt_tokens": 16000,
+     "wall_s": 2.091776975999892,
+     "tok_s": 7648.999001125265
+    }
+   ],
+   "64000": [
+    {
+     "n": 64000,
+     "prompt_tokens": 64000,
+     "wall_s": 9.660222702000283,
+     "tok_s": 6625.106063729557
+    },
+    {
+     "n": 64000,
+     "prompt_tokens": 64000,
+     "wall_s": 9.661124297999777,
+     "tok_s": 6624.487795198997
+    },
+    {
+     "n": 64000,
+     "prompt_tokens": 64000,
+     "wall_s": 9.663869322999744,
+     "tok_s": 6622.606107439983
+    }
+   ]
+  },
+  "spec": {
+   "code": [
+    {
+     "completion_tokens": 1264,
+     "wall_s": 3.5705864750007095,
+     "tok_s": 354.00346941597286,
+     "finish": "stop"
+    },
+    {
+     "completion_tokens": 1264,
+     "wall_s": 3.5605934060004074,
+     "tok_s": 354.9970063613198,
+     "finish": "stop"
+    },
+    {
+     "completion_tokens": 1264,
+     "wall_s": 3.5600381349995587,
+     "tok_s": 355.0523764263432,
+     "finish": "stop"
+    }
+   ],
+   "explanation": [
+    {
+     "completion_tokens": 1117,
+     "wall_s": 5.684956695000437,
+     "tok_s": 196.48346679269017,
+     "finish": "stop"
+    },
+    {
+     "completion_tokens": 1122,
+     "wall_s": 5.71441508099997,
+     "tok_s": 196.3455548986232,
+     "finish": "stop"
+    },
+    {
+     "completion_tokens": 1117,
+     "wall_s": 5.679920454000239,
+     "tok_s": 196.6576836852217,
+     "finish": "stop"
+    }
+   ],
+   "story": [
+    {
+     "completion_tokens": 1230,
+     "wall_s": 7.458332514000176,
+     "tok_s": 164.91621923414434,
+     "finish": "stop"
+    },
+    {
+     "completion_tokens": 1230,
+     "wall_s": 7.464046025000243,
+     "tok_s": 164.7899806459138,
+     "finish": "stop"
+    },
+    {
+     "completion_tokens": 1230,
+     "wall_s": 7.4642494229992735,
+     "tok_s": 164.7854901807077,
+     "finish": "stop"
+    }
+   ]
+  },
+  "streams": [
+   {
+    "streams": 2,
+    "completion_tokens": 2859,
+    "wall_s": 8.515102979999938,
+    "agg_tok_s": 335.7563621620488
+   },
+   {
+    "streams": 4,
+    "completion_tokens": 5099,
+    "wall_s": 12.148076248000507,
+    "agg_tok_s": 419.73724035846925
+   },
+   {
+    "streams": 8,
+    "completion_tokens": 11108,
+    "wall_s": 16.20228374099952,
+    "agg_tok_s": 685.5823646571164
+   }
+  ]
+ },
+ "ingine": {
+  "published": {
+   "chat": "235-239",
+   "code": "219-224"
+  },
+  "runs": {
+   "chat, effort default": [
+    {
+     "completion_tokens": 512,
+     "decode_s": 2.045148952999625,
+     "tok_s": 249.85955142803414,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 2.0288635019996946,
+     "tok_s": 251.86514494264728,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 2.018960932000482,
+     "tok_s": 253.10048941545244,
+     "finish": "length"
+    }
+   ],
+   "code, effort default": [
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.8342674329996953,
+     "tok_s": 278.5853310192227,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.832614623000154,
+     "tok_s": 278.836583309287,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.8273677790002694,
+     "tok_s": 279.6371950257117,
+     "finish": "length"
+    }
+   ],
+   "chat, effort low": [
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.792810973000087,
+     "tok_s": 285.02726037251625,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.7913436019998699,
+     "tok_s": 285.26073916222197,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.7900329570002214,
+     "tok_s": 285.46960434535555,
+     "finish": "length"
+    }
+   ],
+   "code, effort low": [
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.6306602560007377,
+     "tok_s": 313.3699972876317,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.6333723740008281,
+     "tok_s": 312.8496649838287,
+     "finish": "length"
+    },
+    {
+     "completion_tokens": 512,
+     "decode_s": 1.6233820799998284,
+     "tok_s": 314.7749419533164,
+     "finish": "length"
+    }
+   ]
+  }
+ }
+}

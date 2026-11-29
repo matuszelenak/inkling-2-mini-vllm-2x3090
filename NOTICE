@@ -12,23 +12,40 @@ Portions derived from other projects:
   https://github.com/triton-lang/triton) as patch anchors and as the text
   that replaces them.
 - patches/sm86-tune.diff modifies files of vLLM (Apache-2.0, copyright the
-  vLLM contributors). Part of it is adapted from
-  snailbrainx/inkling-2-mini-sm80 (Apache-2.0, Copyright 2026 snailbrainx,
-  https://github.com/snailbrainx/inkling-2-mini-sm80): the Ampere tiles of
-  the low-row GEMV kernel, the one-launch q/k/v projection, the loop
-  controller kernels, the drafter's Markov fold on the GEMV, the draft
-  length range, the far-block loop of the attention kernel and the
-  one-kernel moe_align_block_size. Changed here: a shared-memory fit so
-  the tiles run on sm_86, switches for each tuning, and the expert-GEMM
-  alignment limited to the batch sizes where its output is identical to
-  the compiled op's. Added here: expert-GEMM kernel configs, router
-  and attention tiles measured on sm_86, the draft length chosen per step
-  from recent acceptance, and the reduced draft vocabulary.
+  vLLM contributors). Most of it is adapted from
+  snailbrainx/inkling-2-mini-sm80 v3 (Apache-2.0, Copyright 2026
+  snailbrainx, https://github.com/snailbrainx/inkling-2-mini-sm80, commit
+  bb08511): its modified copies of fourteen files under models/inkling2/
+  (the Ampere small-matmul kernels and tiles, the one-launch q/k/v
+  projection, the loop controller, routing, conv/mix and drafter paths, the
+  retuned attention kernels, the far-key attention path through FlashInfer,
+  cuBLAS for the router on long batches, the draft length range), its
+  wrappers inkling_sm80_cuda.py and inkling_sm80_moe_align.py, and its
+  modified copy of Humming's include/humming/epilogue/gmem_writer.cuh
+  (Humming: Apache-2.0, copyright the Humming contributors,
+  https://github.com/vllm-project/humming; humming-kernels 0.1.20), which
+  applies the expert activation and routing weight inside the GEMM epilogue.
+  Changed here: everything loaded from inside the vllm package instead of a
+  site directory and sitecustomize; small-matmul tiles fitted to sm_86's
+  shared memory; this repo's conv-state manager kept in place of that
+  project's. Added here: expert-GEMM kernel configs, router and attention
+  tiles measured on sm_86, the draft length chosen per step from recent
+  acceptance, the reduced draft vocabulary, and the switches.
   Another part is adapted from Pento95/HyperInkling (Apache-2.0,
   https://github.com/Pento95/HyperInkling): the conv-state cache manager
   that backs only each step's tail (SconvStateManager) and the conv
   kernel's skipped stores into the null block. Added to it here: conv-state
   checkpoints at the prefix-cache retention interval, and the switch.
+  distributed/device_communicators/tp2_nvlink.py in that diff is adapted
+  from TheInfamousJrod/vllm-nvlink-pair-comm (Apache-2.0,
+  https://github.com/TheInfamousJrod/vllm-nvlink-pair-comm,
+  vllm_nvlink_pair_comm/tp2_nvlink.py): its one-kernel push all-gather for
+  two ranks on an NVLink pair. Changed here: all-gather only, any element
+  type, no peer-device initialisation, buffer size from the environment,
+  built at image build time.
+- csrc/inkling_sm80_cuda.cu and csrc/build.sh are unmodified copies from
+  snailbrainx/inkling-2-mini-sm80 (Apache-2.0, Copyright 2026 snailbrainx,
+  commit bb08511). The Dockerfile compiles the extension inside the image.
 - tools/tests/conftest.py reproduces three fixtures from vLLM's
   tests/conftest.py.
 - tools/gsm8k_eval.py follows the chat protocol of vLLM's

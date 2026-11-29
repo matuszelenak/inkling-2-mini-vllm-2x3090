@@ -1,0 +1,104 @@
+=================== tune3 | GPU KV cache size: 246,986 tokens | boot 
+
+##### steps (09:39:52)
+  workload    tok/s     (min-max) tok/step  ms/step  accept by position
+  code        242.9  222.8-248.2      2.69    11.27  0.66 0.44 0.27 0.16 0.09 0.05 0.01
+  prose       184.1  180.5-195.9      1.99    10.64  0.54 0.25 0.12 0.04 0.02 0.01 0.00
+  json        329.2  307.4-330.4      3.85    11.84  0.85 0.75 0.49 0.30 0.22 0.20 0.07
+  chat        214.9  213.8-219.8      2.39    11.05  0.69 0.38 0.23 0.10 0.01 0.00 0.00
+  code t=1    239.3  213.4-260.0      2.71    11.38  0.67 0.45 0.30 0.17 0.08 0.04 0.01
+
+##### prefill depth (War and Peace) (09:40:23)
+  deep 2000    pp   7203.1 tok/s  ttft   0.30  found 5/5
+  deep 8000    pp   8026.9 tok/s  ttft   1.02  found 5/5
+  deep 8000    pp   8023.6 tok/s  ttft   1.02  found 5/5
+  deep 24000   pp   7657.4 tok/s  ttft   3.16  found 5/5
+  deep 64000   pp   6796.6 tok/s  ttft   9.44  found 5/5
+  deep 120000  pp   5870.6 tok/s  ttft  20.47  found 5/5
+
+##### depth with drafter (War and Peace, t=0.6, low effort) (09:41:52)
+  depth     prompt  ttft_s  prefill  gen  tok/s  steps  tok/step  accept by position
+     2000     2063    0.29     7057  512  195.8   229     2.23  0.58 0.32 0.20 0.07 0.03 0.02 0.01  length
+     2000     2062    0.29     7026  512  199.9   230     2.22  0.60 0.35 0.20 0.07 0.00 0.00 0.00  length
+     2000     2062    0.29     6991  512  189.8   240     2.13  0.57 0.31 0.17 0.06 0.01 0.01 0.00  length
+    60000    60061    8.80     6825  512  154.2   280     1.83  0.51 0.25 0.06 0.00 0.00 0.00 0.00  length
+    60000    60061    8.81     6818  512  166.7   254     2.02  0.59 0.27 0.14 0.03 0.00 0.00 0.00  length
+    60000    60059    8.81     6820  512  162.7   265     1.93  0.58 0.25 0.10 0.00 0.00 0.00 0.00  length
+   110000   110062   18.37     5992  512  142.4   275     1.86  0.51 0.24 0.10 0.01 0.00 0.00 0.00  length
+   110000   110061   18.38     5989  512  139.8   284     1.80  0.53 0.23 0.05 0.00 0.00 0.00 0.00  length
+   110000   110061   18.38     5987  512  145.3   271     1.89  0.53 0.26 0.09 0.00 0.00 0.00 0.00  length
+   190000   190063   37.94     5009  512  144.7   234     2.18  0.58 0.35 0.16 0.07 0.02 0.00 0.00  length
+   190000   190062   37.92     5012  512  131.7   259     1.97  0.56 0.26 0.11 0.03 0.01 0.01 0.00  length
+   190000   190064   37.93     5011  512  132.6   256     2.00  0.52 0.27 0.16 0.05 0.00 0.00 0.00  length
+
+##### concurrency (mixed, t=0.6, low effort) (09:45:49)
+tune3 11-29
+  c= 1: aggregate   257.1 tok/s | per stream  256.6 | 512 tokens
+  c= 2: aggregate   357.0 tok/s | per stream  194.8 | 1024 tokens
+  c= 4: aggregate   535.3 tok/s | per stream  147.7 | 2048 tokens
+  c= 8: aggregate   752.5 tok/s | per stream  103.9 | 4096 tokens
+
+##### lulakien / ingine protocols (09:46:04)
+lulakien prefill protocol (random token ids, /v1/completions, max_tokens 1)
+    2000 tokens |    7292    7326    7337 tok/s | theirs 7480
+   16000 tokens |    7647    7649    7659 tok/s | theirs 7140
+   64000 tokens |    6623    6624    6625 tok/s | theirs 6280
+lulakien spec bench (non-streamed, 1500 tokens, temperature 0, low effort)
+  code         |  354.0  355.0  355.1 tok/s | tokens [1264, 1264, 1264] | theirs 313
+  explanation  |  196.5  196.3  196.7 tok/s | tokens [1117, 1122, 1117] | theirs 166
+  story        |  164.9  164.8  164.8 tok/s | tokens [1230, 1230, 1230] | theirs 126
+  2 streams | aggregate  335.8 tok/s | theirs 260
+  4 streams | aggregate  419.7 tok/s | theirs 339
+  8 streams | aggregate  685.6 tok/s | theirs 445
+ingine bench (streamed, 512 tokens, greedy, 3 runs; rate after the first token)
+  chat  effort default |  249.9  251.9  253.1 tok/s | theirs 235-239
+  code  effort default |  278.6  278.8  279.6 tok/s | theirs 219-224
+  chat  effort low     |  285.0  285.3  285.5 tok/s | theirs 235-239
+  code  effort low     |  313.4  312.8  314.8 tok/s | theirs 219-224
+
+##### agent2x0r / HyperInkling protocols (09:48:30)
+tune3 11-29 | drafter on
+A. context scaling (theirs: prefill, decode)
+  1K  ~   928 tok | prefill   5709.6 ± 293.6 (theirs 4918) | decode   230.8 ± 5.1 (theirs 172.2) | acc 2.71 | needle 3/3 | prefix hits 0
+  4K  ~  3858 tok | prefill     7536.2 ± 8.5 (theirs 5575) | decode   237.3 ± 8.4 (theirs 166.0) | acc 2.90 | needle 3/3 | prefix hits 0
+  16K ~ 16694 tok | prefill     7621.2 ± 5.3 (theirs 5709) | decode  234.5 ± 10.3 (theirs 178.3) | acc 2.93 | needle 3/3 | prefix hits 0
+  32K ~ 33502 tok | prefill     7343.4 ± 1.9 (theirs 5439) | decode  218.7 ± 16.1 (theirs 177.9) | acc 2.74 | needle 3/3 | prefix hits 0
+  60K ~ 61225 tok | prefill     6803.5 ± 0.7 (theirs 4954) | decode   206.7 ± 9.1 (theirs 170.2) | acc 2.71 | needle 3/3 | prefix hits 0
+A. output categories
+  Code (Python/CUDA)   | decode  261.7 ± 30.0 (theirs 202.4) | acc 3.06
+  Math Reasoning       | decode   235.7 ± 3.7 (theirs 177.6) | acc 2.64
+  Technical Prose      | decode   188.4 ± 3.6 (theirs 135.5) | acc 2.02
+  Structured JSON      | decode  266.2 ± 35.6 (theirs 209.9) | acc 3.16
+A. concurrency (aggregate decode tok/s)
+  c=1 | aggregate  254.9 (theirs 190.6) | per user 254.5 | acc 3.12
+  c=2 | aggregate  335.8 (theirs 277.9) | per user 188.9 | acc 2.69
+  c=4 | aggregate  412.5 (theirs 352.6) | per user 140.1 | acc 2.50
+  c=8 | aggregate  508.4 (theirs 383.4) | per user 100.6 | acc 2.61
+B. one request at a time (tok/s per stream)
+  chat     158.2 (theirs ~145) | 1.38, 1.89 tok/step | 778 tokens
+  code     269.0 (theirs ~230) | 3.56, 2.75 tok/step | 1536 tokens
+  struct   340.1 (theirs ~310) | 4.12, 4.16 tok/step | 971 tokens
+  prose    154.0 (theirs ~145) | 1.46, 1.75 tok/step | 1536 tokens
+B. six at once: 121.6 tok/s per stream, 562.8 aggregate (2.45 tok/step)
+
+##### gate (09:51:12)
+1 short prefill vs TP1 reference: reference token rank 1 0.9837 | |dlogprob| median 0.00145 p95 0.0666 max 0.571   [stock: 0.9876, 0.00124, 0.0704, 0.454]
+2 decode vs prefill, this server:  generated token rank 1 0.9902 over 1536 tokens   [stock one card, no drafter: 0.9844]
+3 long prefill (16000 tok) vs reference: same top-1 1.0000 | |dlogprob| median 0.00000 p95 0.0000 p99.9 0.000 max 0.000 | beyond 4K: median 0.00000 p95 0.0000 max 0.000 | NLL 0.9113
+4 long decode vs prefill, this server: generated token rank 1 0.9909 over 768 tokens   [stock port: 0.981 over 2,304]
+GATE PASS
+
+##### GSM8K-200, concurrency 4 (09:51:35)
+tune3 11-29: accuracy 195/200 = 0.975; invalid 2; hit max_tokens 2
+  115818 output tokens in 180 s = 644.1 tok/s aggregate at concurrency 4
+
+##### images (09:54:35)
+tune3 11-29 | 64 | 64 | 1 | 1 | 72 | 83 | 0.3 | 23526 | 23518 |  | answer: 'red green blue
+tune3 11-29 | 512 | 512 | 1 | 1 | 237 | 73 | 0.3 | 23528 | 23520 |  | answer: 'red green b
+tune3 11-29 | 1024 | 768 | 1 | 1 | 588 | 73 | 0.3 | 23528 | 23520 |  | answer: 'red green 
+tune3 11-29 | 2048 | 2048 | 1 | 1 | 2772 | 84 | 0.9 | 23528 | 23520 |  | answer: 'red gree
+tune3 11-29 | 3584 | 3584 | 1 | 1 | 8168 | 76 | 3.2 | 23528 | 23520 |  | answer: 'red gree
+
+##### done (09:54:40)
+23528 MiB 23520 MiB errors in log: 0
+SUITES DONE

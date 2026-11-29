@@ -1,0 +1,8 @@
+label,workload,temperature,prompt_n,ttft_s,pp_tok_s,gen_n,tg_tok_s,needles,found,finish_reason,wall_s
+tune4 no drafter,deep 8000,0.0,8175,0.94,8722.3,210,146.69,5,5,stop,2.4
+tune4 no drafter,deep 24000,0.0,24176,2.91,8308.4,200,140.69,5,5,stop,4.3
+tune4 no drafter,deep 32000,0.0,32175,3.98,8089.5,212,137.81,5,5,stop,5.5
+tune4 no drafter,deep 48000,0.0,48175,6.27,7687.3,217,132.38,5,5,stop,7.9
+tune4 no drafter,deep 64000,0.0,64177,8.74,7339.8,210,127.34,5,5,stop,10.4
+tune4 no drafter,deep 120000,0.0,120180,18.94,6346.4,264,112.02,5,5,stop,21.3
+tune4 no drafter,deep 190000,0.0,190178,35.15,5410.5,251,97.62,5,5,stop,37.7

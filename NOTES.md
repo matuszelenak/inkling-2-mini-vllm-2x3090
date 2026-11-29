@@ -1,10 +1,10 @@
 # Port notes
 
 How the Ampere port of Inkling 2 Mini works, what the tuning changed, how it compares with the other Ampere routes, and how it was checked. To just run it, see the [README](README.md). All measurements: [BENCH.md](BENCH.md).
-## Status (2026-11-21)
+## Status (2026-11-29)
 
 - **Not supported upstream.** vLLM's Inkling 2 code targets Blackwell (SM100/103), Hopper (SM90) and DGX Spark (SM120/121). [vllm-project/vllm#69028](https://github.com/vllm-project/vllm/pull/69028) merged on 2026-11-21. The `inkling-2-mini` image was pushed the day before from that branch, and no vLLM release includes the model yet.
-- **An upstream Ampere path is open:** [vllm-project/vllm#69165](https://github.com/vllm-project/vllm/pull/69165). When it ships in an image or a release, start from that.
+- **An upstream Ampere path has merged:** [vllm-project/vllm#69165](https://github.com/vllm-project/vllm/pull/69165), on 2026-11-27. It is in the nightlies, not in a release and not in the image this repo patches. When it ships in a release, start from that.
 - **Pinned on purpose.** Base image by digest, wheel by sha256, every source edit anchored on the exact upstream text, the tuning patch applied with no fuzz. `docker build` fails on any other build of vLLM instead of patching it blindly.
 - **Numerics follow vLLM's Hopper path:** BF16 activations against the NVFP4 / MXFP8 expert weights. The checkpoint was trained with quantized activations, which only Blackwell runs natively. Upstream reports the same GSM8K score on both paths, and the checks here agree.
 - **Not the only Ampere route, and not the fastest on every row.** Twelve others appeared within two days of release, and their numbers move by the hour. [How it compares](#how-it-compares) has them next to these, including where they are ahead.
@@ -29,6 +29,8 @@ Blockers 1–5 are `apply_sm86_patch.py`: anchored edits, idempotent, `.orig` co
 
 `patches/sm86-tune.diff`, applied after the port. A decode step without the drafter went from 8.1 ms to 6.95 ms (123 → 143 tok/s), and a step that verifies 7 drafted tokens from 14.9 ms to 13.0 ms. The reduced draft vocabulary then takes about 0.7 ms off every step with the drafter, and the last three rows are prefill: +13% at every depth above 8K, and +3% to +13% on prompts of 1.5K to 7K. Each row was measured on its own and passes the correctness gate ([BENCH.md](BENCH.md#tuning)).
 
+On 2026-11-29 the kernels underneath were replaced with the second round of snailbrainx's Ampere kernels, with this repo's tuning kept on top, and the all-gathers between the two cards moved onto the NVLink pair (the rows from "Conv and mix" down). Together: prefill +9% at every depth, a step without the drafter 6.95 → 6.54 ms (143 → 152 tok/s), and a step with the drafter 0.6 to 0.8 ms shorter. The "Measured here" figures above that point are from the builds they went into ([BENCH.md](BENCH.md#second-round-ampere-kernels-and-an-nvlink-all-gather)).
+
 | Change | Origin | Measured here |
 |---|---|---|
 | Small-matmul kernel for 1–16 rows in place of cuBLAS | snailbrainx; the tiles are fitted to sm_86's 99 KB of shared memory here | step 14.9 → 14.35 ms |
@@ -48,10 +50,20 @@ Blockers 1–5 are `apply_sm86_patch.py`: anchored edits, idempotent, `.orig` co
 | Conv-state cache backed only at the tail of each step, plus one block every 512 tokens | HyperInkling (the tail-only manager); the checkpoints are added here | KV pool at 2,048-token prefill chunks 223,030 → 391,858 tokens; decode and prefill unchanged |
 | 8,192-token prefill chunks in place of 2,048 | a vLLM option, set in the compose file; it only fits with the row above | prefill 7,180 → 8,130 tok/s at 8K, 6,780 → 7,750 at 24K, 5,250 → 5,920 at 120K; KV pool 246,986 |
 | The prefill expert-GEMM config at every batch above about 1,400 tokens, not only where the library already picked 64-row blocks, and 48-row blocks below about 3,600 | here: block sweeps at 12 batch sizes | prefill +13% at 1.7K tokens, +7% at 3K, +3% to +4% at 5K–7K, then +1.3% at 2K from the 48-row blocks; unchanged where chunks are full; bit-identical output |
+| Conv and mix as one CUDA kernel in place of the Triton fallback | snailbrainx v3 | switched off: decode step +0.2 to +0.35 ms, prefill −2.6% |
+| The hybrid loop blend | snailbrainx v3 | switched off: prefill −3.3% |
+| The expert activation inside the first expert GEMM's epilogue | snailbrainx v3, a modified header of the expert-GEMM library | switched off: prefill −2.2%, and the KV pool is about 15,000 tokens larger |
+| Rank-2 loop-controller messages | snailbrainx v3 | switched off: prefill −2.2% |
+| Far keys of the full-attention layers through FlashInfer | snailbrainx v3 | switched off: prefill −0.8% at 8K to −2.6% at 64K, and the KV pool is about 7,700 tokens larger |
+| Routing, expert alignment and drafter kernels in the same CUDA extension | snailbrainx v3; the alignment replaces the one-kernel row above | within noise one at a time |
+| All-gathers over the NVLink pair in one kernel in place of NCCL | TheInfamousJrod; here the all-gather only, without enabling peer access to the other card | decode step −0.12 ms, no KV cost |
+| The router tile and the 64-key decode attention tile, on the new kernels | here | without the drafter 6.63 → 6.54 ms |
+| Step costs of the draft-length policy re-measured | here | 8.28 to 11.30 ms for 1 to 7 verified drafts |
 
-`HyperInkling` is [Pento95/HyperInkling](https://github.com/Pento95/HyperInkling) (Apache-2.0), a single-card build. `snailbrainx` is [snailbrainx/inkling-2-mini-sm80](https://github.com/snailbrainx/inkling-2-mini-sm80) (Apache-2.0), tuned on an sm_80 card. Its tile sizes do not all run on a 3090 as published, and its small-matmul tiles, once they fit, are within 1–2% of the best of 114 configs per weight shape measured here.
+`HyperInkling` is [Pento95/HyperInkling](https://github.com/Pento95/HyperInkling) (Apache-2.0), a single-card build. `snailbrainx` is [snailbrainx/inkling-2-mini-sm80](https://github.com/snailbrainx/inkling-2-mini-sm80) (Apache-2.0), tuned on an sm_80 card; v3 is its commit `bb08511`. Its tile sizes do not all run on a 3090 as published (sm_86 has 99 KB of shared memory), and its small-matmul tiles, once they fit, are within 1–2% of the best of 114 configs per weight shape measured here. `TheInfamousJrod` is [TheInfamousJrod/vllm-nvlink-pair-comm](https://github.com/TheInfamousJrod/vllm-nvlink-pair-comm) (Apache-2.0).
 
-- **Switch:** `INKLING_SM86_TUNE=none` in the container's environment restores the untuned port. A comma list of `gemv, fold, seg3, ctrl, humming, humming_big, align, far, router, tiles, adaptive, dvocab, convtail` keeps only those. Without `convtail` the server only boots with `--max-num-batched-tokens 2048`.
+- **Switches:** `INKLING_SM86_TUNE` in the container's environment takes a comma list of `adaptive, dvocab, convtail, humming, router, tiles, nvlgather` and keeps only those. Without `convtail` the server only boots with `--max-num-batched-tokens 2048`. The adapted kernels are always on and have their own switches, `INKLING_SM80_NO_<NAME>=1` (the names are in [BENCH.md](BENCH.md#where-the-gain-comes-from)), so `INKLING_SM86_TUNE=none` no longer restores the untuned port.
+- **What the new kernels cost:** the KV pool at the shipped flags is 226,563 tokens, 8% below the previous build's 246,986 and still above the 196,608 window. The epilogue activation and the FlashInfer path hold more memory at 8,192-token chunks; at 2,048-token chunks the pool is unchanged. The first request at each new batch size or prompt length waits about 3 s while kernels compile, once per cache directory. The build compiles two small CUDA extensions with the image's own `nvcc`.
 - **Draft length:** the drafter always drafts 7 tokens. The scheduler verifies between 2 and 7 of them, from a running estimate of how often drafts survive. Unverified drafts are dropped, so the output distribution is unchanged. The step costs it weighs were measured on this rig; `INKLING_SM86_STEP_MS` replaces them for another one.
 - **Reduced draft vocabulary:** every step with the drafter spent about 1.2 ms on full-vocabulary work for it: a second pass over the output head (0.54 ms), a vocabulary-sized projection for each of the 7 draft positions (0.46 ms) and 7 transfers of full-vocabulary logits between the cards (0.23 ms). The drafter now scores 24,576 token ids per vocabulary half, 24% of them.
   - **Output is unchanged in distribution.** The kept logits are written into a full-vocabulary row that is minus infinity elsewhere, so a draft is sampled from, and verified against, the same distribution, and the model still verifies with its full vocabulary. A token outside the set can never be drafted; the model produces it itself. Checked by the correctness gate and by 6,000 seeded continuations at temperature 1 against the previous build ([BENCH.md](BENCH.md#reduced-draft-vocabulary)).
@@ -60,20 +72,21 @@ Blockers 1–5 are `apply_sm86_patch.py`: anchored edits, idempotent, `.orig` co
 - **Conv-state cache:** each of the 48 layer visits keeps the inputs of its 4-tap convolutions in a paged cache, 16 KB per token per card. vLLM backs it for every token in flight (two prefill chunks under async scheduling), which reserved 3.4 GiB per card for one request at 2,048-token chunks, more than a 196K request's attention KV, and left no room for larger chunks. A step only reads the state of the 3 tokens before it, so this build backs the tail of each step and skips the stores for the rest of a chunk.
   - **Output is unchanged:** resumed state is bit-identical to vLLM's layout under the same chunking ([BENCH.md](BENCH.md#prefix-reuse)).
   - **Prefix cache:** tail-only state on its own loses the reuse of a prefix shared by different conversations. One block every 512 tokens, with `--prefix-cache-retention-interval 512` in the compose file, restores it and makes it apply from the second request instead of the third. The checkpoints follow that flag: at 0 there are none.
-  - **What 8,192-token chunks cost:** the pool is 246,986 tokens instead of 391,858, and while one request prefills a long prompt the others get a batch of tokens about every 1.3 s instead of every 0.4 s (their rate during that prefill is 2 tok/s instead of 5). For the largest pool or the shortest pauses, set `--max-num-batched-tokens 2048`.
-- **Tried, not adopted:** drafting only as many tokens as the scheduler will verify (shorter drafter blocks: prose and chat +2% to +4%, JSON −7%, because short blocks draft predictable text slightly worse), draft-length policies that react to the previous step (no better than the running estimate on a 12,000-step trace), a fixed draft of 4 (7 wins on predictable text), the other repo's expert-GEMM override (it does not launch on sm_86), its prefill tiles (no gain here), block verification (no gain), the draft-length policy for two or more requests (no gain), NCCL buffer, channel and NVLink chunk settings (no gain), a 16 MiB limit on vLLM's NVLink all-reduce so prefill chunks use it (no change), 16,384-token prefill chunks (2% over 8,192 for most of the KV pool), more splits of the decode attention at depth (no change on two cards), and the software fp8 KV path from #69165 ([Long windows](#long-windows)). Numbers: [BENCH.md](BENCH.md#tried-not-adopted).
+  - **What 8,192-token chunks cost:** the pool is 226,563 tokens instead of about 383,000, and while one request prefills a long prompt the others get a batch of tokens about every 1.3 s instead of every 0.4 s (their rate during that prefill is 2 tok/s instead of 5; measured on the previous build). For the largest pool or the shortest pauses, set `--max-num-batched-tokens 2048`.
+- **Tried, not adopted:** drafting only as many tokens as the scheduler will verify (shorter drafter blocks: prose and chat +2% to +4%, JSON −7%, because short blocks draft predictable text slightly worse), draft-length policies that react to the previous step (no better than the running estimate on a 12,000-step trace), a fixed draft of 4 (7 wins on predictable text), the other repo's expert-GEMM override (it does not launch on sm_86), its prefill tiles (no gain here), block verification (no gain), the draft-length policy for two or more requests (no gain), NCCL buffer, channel and NVLink chunk settings (no gain), a 16 MiB limit on vLLM's NVLink all-reduce so prefill chunks use it (no change), 16,384-token prefill chunks (2% over 8,192 for most of the KV pool), more splits of the decode attention at depth (no change on two cards), the software fp8 KV path from #69165 ([Long windows](#long-windows)), and the push all-reduce that comes with the NVLink all-gather (no faster than vLLM's own NVLink all-reduce in a decode step, within 1% on prefill). Numbers: [BENCH.md](BENCH.md#tried-not-adopted).
 
 ## How it compares
 
-Other Ampere routes for this model, with the numbers their authors published as of 2026-11-22 02:50 UTC; the two-3090 rows were checked again on 2026-11-23 13:45 UTC, when more single-card routes existed than are listed here. Hardware, power limits, weights and prompts differ, so only the "same protocol" tables below are like for like. None of the other projects' figures were reproduced here.
+Other Ampere routes for this model, with the numbers their authors published as of 2026-11-22 02:50 UTC; the two-3090 rows were checked again on 2026-11-23 13:45 UTC, when more single-card routes existed than are listed here. This repo's figures are from the 2026-11-29 build, and the TheInfamousJrod row was added that day. Hardware, power limits, weights and prompts differ, so only the "same protocol" tables below are like for like. None of the other projects' figures were reproduced here.
 
 | Project | Hardware | Weights | Decode, no drafter | With drafter | Prefill | Window |
 |---|---|---|---|---|---|---|
-| **This repo** | 2× RTX 3090, NVLink, 300 W | original | 143 | 183–328 | 5.8–8.0K | 196K; with other flags 426K with images and the drafter, 467K–590K text only |
+| **This repo** | 2× RTX 3090, NVLink, 300 W | original | 152 | 195–339 | 6.4–8.8K | 196K; with other flags 426K with images and the drafter, 467K–590K text only |
 | [agent2x0r/inkling2-sm86-kernels](https://github.com/agent2x0r/inkling2-sm86-kernels) (vLLM) | 2× RTX 3090, NVLink, 225 W | original | 115 | 136–210 | 4.9–5.7K | 65K |
 | [lulakien/inkling2-mini-3090-recipe](https://github.com/lulakien/inkling2-mini-3090-recipe) (vLLM) | 2× RTX 3090, PCIe, 280 W | original experts; attention, head and drafter in INT8; needs the `gpu-unlock` kernel module for its prefill figures | 130 | 126–313; 129–323 at 350 W | 6.3–7.5K; 6.6–7.8K at 350 W | 262K |
 | [tonyd2wild/Inkling-2-Mini-W4A16-RTX3090](https://github.com/tonyd2wild/Inkling-2-Mini-W4A16-RTX3090) (vLLM) | 2× RTX 3090, NVLink, 240 W | experts re-quantized to INT4 | 94 | 138 | 3.1K at 32K | 459K |
-| [vllm#69165](https://github.com/vllm-project/vllm/pull/69165) (vLLM, open PR) | 2× RTX 3090, PCIe | original | 96; 103 on its real prompts | 177 on its real prompts | not reported | 4K tested |
+| [vllm#69165](https://github.com/vllm-project/vllm/pull/69165) (vLLM, merged 2026-11-27; figures from the PR) | 2× RTX 3090, PCIe | original | 96; 103 on its real prompts | 177 on its real prompts | not reported | 4K tested |
+| [TheInfamousJrod/inkling2-sm86-lossless-tuning](https://github.com/TheInfamousJrod/inkling2-sm86-lossless-tuning) (vLLM) | 2× RTX 3090, NVLink, 280 W; its prefill figures need the `gpu-unlock` kernel module and clock offsets | original | not recorded here | not recorded here | 9.3–9.65K at 16K–32K | not recorded here |
 | [snailbrainx/inkling-2-mini-sm80#1](https://github.com/snailbrainx/inkling-2-mini-sm80/pull/1) (vLLM, open PR on the project below) | 2× RTX 3090, no custom all-reduce | original; bf16 or FP8 E5M2 KV | not reported here | not reported here | not reported here | 409,600 with bf16 KV and the drafter; 1,048,576 with FP8 E5M2 KV and no drafter |
 | [snailbrainx/inkling-2-mini-sm80](https://github.com/snailbrainx/inkling-2-mini-sm80) (vLLM) | 1× CMP 170HX (sm_80, 64 GB) | original | not reported | 162–289 | 3.9–7.3K | 262K |
 | [Pento95/HyperInkling](https://github.com/Pento95/HyperInkling) (vLLM) | 1× RTX 3090 Ti, 350 W | experts re-quantized to INT4, attention and head to INT8; emulated fp8 KV | 135–136 | 150–295; about 490 copying a table | 5.5–6.1K | 262K |
@@ -88,74 +101,74 @@ Other Ampere routes for this model, with the numbers their authors published as 
 
 | | Theirs | Here |
 |---|---|---|
-| Decode without the drafter, 1K / 16K / 60K context | 115 / 110 / 99 | 140 / 134 / 120 |
-| Decode with the drafter, 1K / 16K / 60K | 172 / 178 / 170 | 240 / 248 / 215 |
-| Prefill, 4K / 16K / 60K | 5,575 / 5,709 / 4,954 | 7,547 / 7,635 / 6,803 |
-| Code / math / prose / JSON, drafter on | 202 / 178 / 136 / 210 | 262 / 231 / 195 / 262 |
-| Aggregate at 1 / 2 / 4 / 8 users, drafter on | 191 / 278 / 353 / 383 | 268 / 369 / 423 / 494 |
+| Decode without the drafter, 1K / 16K / 60K context | 115 / 110 / 99 | 148 / 142 / 127 |
+| Decode with the drafter, 1K / 16K / 60K | 172 / 178 / 170 | 241 / 256 / 197 |
+| Prefill, 4K / 16K / 60K | 5,575 / 5,709 / 4,954 | 8,083 / 8,251 / 7,328 |
+| Code / math / prose / JSON, drafter on | 202 / 178 / 136 / 210 | 264 / 252 / 209 / 254 |
+| Aggregate at 1 / 2 / 4 / 8 users, drafter on | 191 / 278 / 353 / 383 | 255 / 344 / 444 / 537 |
 
 **Same protocol as HyperInkling** (its prompts: 768 tokens out, temperature 0.2 or 0.5, default reasoning; its `doc` category needs a file that is not in its repo and is left out). Its numbers are from one 3090 Ti running an INT4 re-quantization; these are two 3090s running the original weights. Its benchmark script has not changed since 2026-11-21, so both of its columns are on the prompts re-run here.
 
 | | Theirs, 2026-11-21 | Theirs, 2026-11-22 | Here |
 |---|---|---|---|
-| Without the drafter | about 135 | 135–136 | 142–143 |
-| Chat | about 145 | about 150 | 159 |
-| Code | about 230 | about 220 | 270 |
-| Structured output | about 310 | about 295 | 340 |
-| Prose | about 145 | about 155 | 171 |
+| Without the drafter | about 135 | 135–136 | 151–152 |
+| Chat | about 145 | about 150 | 170 |
+| Code | about 230 | about 220 | 265 |
+| Structured output | about 310 | about 295 | 325 |
+| Prose | about 145 | about 155 | 175 |
 
-One run each, as in their protocol. With the drafter on, a single run moves by 10–30% with how many drafts the sampled text lets through: over three builds the code row has read 226, 268 and 270.
+One run each, as in their protocol. With the drafter on, a single run moves by 10–30% with how many drafts the sampled text lets through: across builds and days the code row has read 226, 268, 270, 257, 269 and 265.
 
 **Same protocol as lulakien** (its prompts: 1,500 tokens out, not streamed, temperature 0, low reasoning effort; prefill as it measures it, a one-token completion over random token ids). Its server is text only at 280 W over PCIe (it also publishes a 350 W run), with INT8 attention weights and the [gpu-unlock](https://github.com/Zagitta/gpu-unlock) kernel module, which its README says its prefill figures depend on. Here: stock cards, original weights, vision loaded. `tools/tune/more_protocols.py`.
 
 | | Theirs | Here |
 |---|---|---|
-| Code / explanation / story, drafter on | 313 / 166 / 126; at 350 W 323 / 170 / 129 | 356 / 196 / 165 |
-| Aggregate at 2 / 4 / 8 streams | 260 / 339 / 445 | 336 / 420 / 687 |
-| Without the drafter (here on other prompts; it is flat across prompts) | 130 | 143 |
-| Prefill at 2K / 16K / 64K | 7,480 / 7,140 / 6,280; at 350 W 7,840 / 7,480 / 6,620 | 7,275–7,345 / 7,643–7,653 / 6,616–6,618 |
+| Code / explanation / story, drafter on | 313 / 166 / 126; at 350 W 323 / 170 / 129 | 382 / 214 / 173 |
+| Aggregate at 2 / 4 / 8 streams | 260 / 339 / 445 | 362 / 455 / 728 |
+| Without the drafter (here on other prompts; it is flat across prompts) | 130 | 152 |
+| Prefill at 2K / 16K / 64K | 7,480 / 7,140 / 6,280; at 350 W 7,840 / 7,480 / 6,620 | 7,787–7,856 / 8,258–8,259 / 7,129–7,130 |
 
-**Same prompts as ingine** (512 tokens out, greedy, three runs, rate after the first token). Its reasoning-effort setting is not published; these are at the template default, and at low effort the two rows are 286 and 313. Its 140 tok/s without a drafter is on short prompts (its "32K" is the window setting), so the comparable figure here is 143.
+**Same prompts as ingine** (512 tokens out, greedy, three runs, rate after the first token). Its reasoning-effort setting is not published; these are at the template default, and at low effort the two rows are 304 and 308. Its 140 tok/s without a drafter is on short prompts (its "32K" is the window setting), so the comparable figure here is 152. The code row read 278–280 on the previous build: each step is shorter now, but this build's text on that one prompt lets fewer drafted tokens through.
 
 | | Theirs | Here |
 |---|---|---|
-| Chat | 235–239 | 249–255 |
-| Code | 219–224 | 278–280 |
-| Without a drafter (here on other prompts) | 140 | 143 |
-| Without a drafter, after a 100K prompt (here 120K, other text) | 105 | 107 |
+| Chat | 235–239 | 258–263 |
+| Code | 219–224 | 245–246 |
+| Without a drafter (here on other prompts) | 140 | 152 |
+| Without a drafter, after a 100K prompt (here 120K, other text) | 105 | 112 |
 
 Where this build is ahead:
 
 - **lulakien's, ingine's and HyperInkling's own prompts:** every decode and concurrency row above.
 - **The other NVLink dual-3090 port:** every row of agent2x0r's protocol, above.
-- **Decode without a drafter:** 143 tok/s against 72–140 for every project that publishes one.
-- **Prefill above one chunk:** on lulakien's protocol 7,643–7,653 tok/s at 16K and 6,616–6,618 at 64K, against its 7,140 / 6,280 at 280 W and 7,480 / 6,620 at 350 W with the kernel module. snailbrainx reports 7,264 / 6,802 at 8K / 32K on its sm_80 card; here 7,980–8,130 at 8K and 7,330 at 33K on other prompts.
-- **Window on a bf16 KV cache:** 425,984 with images and the drafter, 466,944 text only with the drafter, 589,824 without it, each booted and filled ([Long windows](#long-windows)), against 409,600 (the snailbrainx PR, text only with the drafter) and tonyd2wild's 458,752 on INT4 experts.
-- **Many requests at once:** with `--max-num-seqs 64`, 1,167 tok/s at 16 requests, 1,634 at 32 and 2,058 at 64 with the drafter (2,114 at 64 without it), on this repo's mixed prompts. vllm#69165 reports 663 at 16 and 781 at 64 with the drafter and 1,144 at 64 without, on its own prompts at a 4K window.
-- **Several requests at once, among the dual-3090 routes:** 747–778 tok/s at 8 mixed requests, against 445 for lulakien and 383 for agent2x0r. Against snailbrainx's 8-user figures it is level on code and prose (762 and 726 here on the previous build, 748 and 683 there).
+- **Decode without a drafter:** 152 tok/s against 72–140 for every project that publishes one.
+- **Prefill on lulakien's protocol:** 7,787–7,856 tok/s at 2K, 8,258 at 16K and 7,129 at 64K, against its 7,480 / 7,140 / 6,280 at 280 W and 7,840 / 7,480 / 6,620 at 350 W with the kernel module. snailbrainx reported 7,264 / 6,802 at 8K / 32K on its sm_80 card; here 8,790–8,860 at 8K and 8,090–8,200 at 32K on other prompts.
+- **Window on a bf16 KV cache:** 425,984 with images and the drafter, 466,944 text only with the drafter, 589,824 without it ([Long windows](#long-windows); filled on the previous build, booted on this one), against 409,600 (the snailbrainx PR, text only with the drafter) and tonyd2wild's 458,752 on INT4 experts.
+- **Many requests at once** (previous build; not re-run): with `--max-num-seqs 64`, 1,167 tok/s at 16 requests, 1,634 at 32 and 2,058 at 64 with the drafter (2,114 at 64 without it), on this repo's mixed prompts. vllm#69165 reports 663 at 16 and 781 at 64 with the drafter and 1,144 at 64 without, on its own prompts at a 4K window.
+- **Several requests at once, among the dual-3090 routes:** 783–812 tok/s at 8 mixed requests, against 445 for lulakien and 383 for agent2x0r. Against snailbrainx's 8-user figures an earlier build was level on code and prose (762 and 726 here, 748 and 683 there).
 
-Where someone else reports more, as of 2026-11-23:
+Where someone else reports more, as of 2026-11-29:
 
-- **Prefill of a 2,000-token prompt:** lulakien reports 7,480 tok/s at 280 W and 7,840 at 350 W. Here 7,275–7,345 on its protocol with cards warm from a 15-minute suite and 7,508–7,530 on the same kind of request shortly after boot, so level with its 280 W figure at best and behind its 350 W one. Both cards sit at their 300 W cap for the whole prefill here.
+- **Prefill, with a kernel module and clock offsets:** TheInfamousJrod/inkling2-sm86-lossless-tuning reports 9,300–9,650 tok/s at 16K–32K on two 3090s at 280 W, with the `gpu-unlock` kernel module and clock offsets. Here 8,250 at 16K and 7,850–8,200 at 32K–33K on stock cards; its figures are about 15% above these. Not reproduced here: this repo makes no changes to the cards.
 - **Very repetitive output, partly:** HyperInkling reported about 490 tok/s copying a table out of a long document; its filler text is not published, so that was not re-run. snailbrainx reports 289 tok/s on lists and 1,243 across 8 users without publishing its prompts; on a list task of this repo's own (`tools/tune/lists_bench.py`, greedy, no reasoning) the previous build gave 476–486 and 1,481, which is not a like-for-like comparison.
 - **Window with a quantized KV cache:** the snailbrainx PR reports the model's native 1,048,576 on two 3090s with an FP8 E5M2 KV cache and no drafter. Not offered here: this build keeps the bf16 cache.
 
-The builds that are ahead on a row re-quantize the dense weights or the KV cache, use a kernel module that changes the cards' firmware state, or run at 350 W. This one serves the checkpoint as released, bf16 KV, stock cards at 300 W.
+The builds that are ahead on a row re-quantize the dense weights or the KV cache, or use a kernel module that changes the cards' firmware state together with clock offsets. This one serves the checkpoint as released, bf16 KV, stock cards at 300 W.
 
 ## Long windows
 
-The shipped config loads the vision tower and the drafter, prefills in 8,192-token chunks and serves 196,608 tokens. The same image serves longer windows on the bf16 cache with smaller chunks, and longer again text only. Each row is a change to the flags in `docker-compose.yml`, plus `--max-num-seqs 4`, booted and filled with a retrieval prompt ([BENCH.md](BENCH.md#long-windows)).
+The shipped config loads the vision tower and the drafter, prefills in 8,192-token chunks and serves 196,608 tokens. The same image serves longer windows on the bf16 cache with smaller chunks, and longer again text only. Each row is a change to the flags in `docker-compose.yml`, plus `--max-num-seqs 4`. The fills (prompt, facts, prefill, time to first token) were measured on the previous build with a retrieval prompt, except the first row; the last column is the pool the current build boots with ([BENCH.md](BENCH.md#long-windows)).
 
-| Mode | Flags changed | KV pool | Window | Prompt | Facts found | Prefill tok/s | To first token |
-|---|---|---|---|---|---|---|---|
-| As shipped | | 246,986 | 196,608 | 190,178 | 5 / 5 | 5,061 | 38 s |
-| Images, drafter | `--max-model-len 262144` | 281,123 | 262,144 | 250,180 | 5 / 5 | 4,496 | 56 s |
-| Images, drafter, small chunks | `--max-num-batched-tokens 2048`, `--max-model-len 425984` | 436,045 | 425,984 | 415,174 | 5 / 5 | 3,003 | 138 s |
-| Text only, drafter | the same chunks, `--limit-mm-per-prompt '{"image":0}'`, `--gpu-memory-utilization 0.95`, `--max-model-len 466944` | 471,527 | 466,944 | 456,176 | 5 / 5 in two fills; a third ran to the token cap without answering | 2,842 | 161 s |
-| Text only, no drafter | the same chunks, `--limit-mm-per-prompt '{"image":0}'`, no `--speculative-config`, `--gpu-memory-utilization 0.97`, `--max-model-len 589824` | 607,708 | 589,824 | 578,175 | 5 / 5 | 2,433 | 238 s |
+| Mode | Flags changed | KV pool when filled | Window | Prompt | Facts found | Prefill tok/s | To first token | KV pool, current build |
+|---|---|---|---|---|---|---|---|---|
+| As shipped | | 226,563 | 196,608 | 190,178 | 5 / 5 on a boot without the drafter; as shipped the same depth was filled three times | 5,413 | 35 s | 226,563 |
+| Images, drafter | `--max-model-len 262144` | 281,123 | 262,144 | 250,180 | 5 / 5 | 4,496 | 56 s | not booted: the pool at 8,192-token chunks is about 20,000 tokens smaller on this build, so this window may no longer fit at that chunk size |
+| Images, drafter, small chunks | `--max-num-batched-tokens 2048`, `--max-model-len 425984` | 436,045 | 425,984 | 415,174 | 5 / 5 | 3,003 | 138 s | 435,125 |
+| Text only, drafter | the same chunks, `--limit-mm-per-prompt '{"image":0}'`, `--gpu-memory-utilization 0.95`, `--max-model-len 466944` | 471,527 | 466,944 | 456,176 | 5 / 5 in two fills; a third ran to the token cap without answering | 2,842 | 161 s | 469,670 |
+| Text only, no drafter | the same chunks, `--limit-mm-per-prompt '{"image":0}'`, no `--speculative-config`, `--gpu-memory-utilization 0.97`, `--max-model-len 589824` | 607,708 | 589,824 | 578,175 | 5 / 5 | 2,433 | 238 s | 608,665 |
 
 - **Not the default** because the long modes give up prefill speed (2,048-token chunks), then images, then the drafter, and a full window takes minutes to prefill.
-- **Decode at these depths:** 56 tok/s without the drafter after the 578K prompt. With the drafter 127–239 on these short, predictable answers; on plain prose expect about 130 at 190K and less beyond.
+- **Decode at these depths** (previous build): 56 tok/s without the drafter after the 578K prompt. With the drafter 127–239 on these short, predictable answers; on plain prose about 134 at 190K on the current build, and less beyond.
 - **Before the conv-state change** the text-only ceilings were 262,144 with the drafter and 368,640 without ([BENCH.md](BENCH.md#long-windows-1)).
 - **Software fp8 KV cache** (the approach of #69165, tried on an earlier build without the drafter): the pool grew to 374,234 tokens with the vision tower loaded and retrieval stayed 5 / 5 to 120K, but prefill fell from 7,100 to 2,306 tok/s at 8K and decode from 143 to 123 tok/s. Not adopted; the patch does not include it.
 
@@ -164,11 +177,11 @@ The shipped config loads the vision tower and the drafter, prefills in 8,192-tok
 - **Reasoning effort:** send `reasoning_effort`, or `chat_template_kwargs: {"reasoning_effort": "low"}`. Levels are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`; the template default is `high`. `none` still reasons.
 - **Cap `max_tokens`.** The model can loop in its reasoning until the cap: 1 of 200 GSM8K questions here.
 - **Images:** up to 3584×3584 px (8,168 image tokens). Larger ones get an HTTP 400; downscale on the client.
-- **`--max-num-batched-tokens` is 8192.** It is the prefill chunk and the image ceiling. 2048 gives a larger KV pool and shorter pauses for other streams during a long prefill, at 13% less prefill ([Tuning](#tuning)).
+- **`--max-num-batched-tokens` is 8192.** It is the prefill chunk and the image ceiling. 2048 gives a larger KV pool (about 383,000 tokens) and shorter pauses for other streams during a long prefill, at about 13% less prefill ([Tuning](#tuning)).
 - **`--prefix-cache-retention-interval 512`** lets a request reuse a prefix it shares with an earlier, different conversation, up to the last multiple of 512 tokens.
 - **Output:** reasoning arrives in `reasoning`; tool calls use the `inkling` parser.
 - **Drafter:** on in the compose file, 7 drafted tokens. The `num_speculative_tokens_per_batch_size` entry verifies 7 for one request and 3 for two or more. Delete the two speculative-config lines to turn the drafter off.
-- **Concurrency:** `--max-num-seqs 8`. With `--max-num-seqs 64`, and the draft schedule's upper bound raised to match (`[[1,1,7],[2,64,3]]`), the aggregate is 1,167 tok/s at 16 requests, 1,634 at 32 and 2,058 at 64, and the KV pool is 200,397 tokens. The per-step draft length applies to one request at a time; with two or more it is the fixed 3, which measured as fast and looped less on GSM8K.
+- **Concurrency:** `--max-num-seqs 8`. With `--max-num-seqs 64`, and the draft schedule's upper bound raised to match (`[[1,1,7],[2,64,3]]`), the previous build's aggregate was 1,167 tok/s at 16 requests, 1,634 at 32 and 2,058 at 64, with a KV pool of 200,397 tokens (not re-run on this build, where the pool will be smaller). The per-step draft length applies to one request at a time; with two or more it is the fixed 3, which measured as fast and looped less on GSM8K.
 
 ## Other setups
 
@@ -178,19 +191,21 @@ Only the first two rows were run.
 |---|---|---|
 | 2× RTX 3090, NVLink, TP2 | measured | `docker-compose.yml` as shipped |
 | 1× RTX 3090, TP1 | measured on the untuned port, not practical | text only, no drafter: 17.64 GiB of weights, KV pool 8,639 tokens, 95 tok/s. Flags: `--tensor-parallel-size 1 --max-model-len 8192 --max-num-batched-tokens 1024 --max-num-seqs 2 --gpu-memory-utilization 0.95 --limit-mm-per-prompt '{"image":0}'`, no `--speculative-config` |
-| 2× 24 GB sm_86 without NVLink | not tested | the compose file assumes a bridge (custom all-reduce on). #69165 reports 96 tok/s on two bridgeless 3090s with its own patch set |
+| 2× 24 GB sm_86 without NVLink | not tested | the compose file assumes a bridge (custom all-reduce on, and the all-gather that goes with it). With `--disable-custom-all-reduce` both fall back to NCCL. #69165 reports 96 tok/s on two bridgeless 3090s with its own patch set |
 | 1× 48 GB sm_86 (RTX A6000) at TP1 | not tested | at TP1 the weights take 17.64 GiB, so the window should be large |
-| sm_80 (A100, CMP 170HX), sm_89 (RTX 40-series, L4) | not tested | the port's patches gate on capability major 8, so these take the same paths. The expert-GEMM configs apply on sm_86 only; the draft-length cost table is this rig's |
+| sm_80 (A100, CMP 170HX), sm_89 (RTX 40-series, L4) | not tested | the port's patches gate on capability major 8, and the CUDA extension is built as sm_80 code, so these take the same paths. The expert-GEMM configs and the fitted small-matmul tiles apply on sm_86 only; the draft-length cost table is this rig's |
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | official image by digest + `install_sm86_kernels.py` + `apply_sm86_patch.py` + `patches/sm86-tune.diff`; each fails the build on any mismatch |
+| `Dockerfile` | official image by digest + `install_sm86_kernels.py` + `apply_sm86_patch.py` + `patches/sm86-tune.diff`, then compiles the two CUDA extensions with the image's own `nvcc`; each step fails the build on any mismatch |
 | `docker-compose.yml` | the serving config, commented flag by flag |
 | `install_sm86_kernels.py` | blocker 0: downloads the general-architecture wheel (sha256-pinned) and replaces the two libraries |
 | `apply_sm86_patch.py` | blockers 1–5 |
-| `patches/sm86-tune.diff` | the tuning: eight model files, the scheduler hook and the draft-length policy |
+| `patches/sm86-tune.diff` | the tuning: 23 files, among them the adapted Ampere kernels and their wrappers, the NVLink all-gather, the scheduler hook and the draft-length policy |
+| `csrc/` | the CUDA extension behind the conv/mix, routing, loop-controller and drafter kernels, unmodified from snailbrainx/inkling-2-mini-sm80; compiled by the Dockerfile |
+| `patches/draft_vocab_rank.json` | the token ranking the reduced draft vocabulary reads |
 | `tools/preflight.py` | can this image's kernels run on the card at all: compiled kernels, patched Triton, capability helpers |
 | `tools/vbench.py` | decode / prefill / retrieval bench |
 | `tools/gsm8k_eval.py`, `tools/image_sweep.py` | GSM8K with vLLM's chat protocol; image-shape sweep |
@@ -216,15 +231,16 @@ A boot is not evidence. Each stage had to pass before the next.
 | 7 Vision | image sweep | pass to ~2080 px |
 | 8 Packaged image | `docker compose build`, boot from the compose file, re-run the checks | pass |
 | 9 Tuned image | every tuning A/B'd on its own; built image compared file by file with the tested tree; booted from the compose file | against the one-card reference the top token agrees at 98.4% of positions, median \|Δ logprob\| 0.0015 (untuned 98.8%, 0.0012); decode agrees with prefill at 99.0% (untuned 98.6%) and at 12K depth 98.1% (untuned 98.1%); GSM8K-200 98.0%; retrieval 5 / 5 to 120K; images and a tool call pass |
+| 10 Current image (2026-11-29) | the merged tree gated before packaging; built image compared file by file with the tested tree (4,664 files); booted from the compose file and the suite re-run | against the one-card reference the top token agrees at 98.8% of positions, median \|Δ logprob\| 0.0015; decode agrees with prefill at 98.4%, and at 12K depth 99.0%; a 16K prefill has the same top token as the previous build at 97.9% of positions; GSM8K-200 97.0% (previous build the same morning 97.5%); retrieval 5 / 5 to 190K; images and a tool call pass |
 
-Stages 1–7 ran on the untuned port. Upstream's unit tests were not re-run on the tuned tree.
+Stages 1–7 ran on the untuned port. Upstream's unit tests were not re-run on the tuned trees.
 
 To check a build on your own cards:
 
 ```bash
 # kernels (one GPU, no model needed)
 docker run --rm --gpus '"device=0"' -v $PWD/tools:/work --entrypoint python3 \
-    inkling-2-mini-vllm-2x3090:g7cb5dae22-tune2 /work/preflight.py
+    inkling-2-mini-vllm-2x3090:g7cb5dae22-tune4 /work/preflight.py
 
 # against the running server
 tools/tf_probe.py nll http://localhost:8000                # about 1.77 nats/token; a broken forward pass sits far above 3
@@ -246,7 +262,7 @@ Run on one card with no server on it.
 ```bash
 docker run --rm --gpus '"device=0"' --ipc host -v $PWD/work:/work -w /work \
     -e PYTHONDONTWRITEBYTECODE=1 -e HF_HUB_OFFLINE=1 --entrypoint python3 \
-    inkling-2-mini-vllm-2x3090:g7cb5dae22-tune2 -m pytest tests/models/inkling2/test_core_ops.py -q -p no:cacheprovider
+    inkling-2-mini-vllm-2x3090:g7cb5dae22-tune4 -m pytest tests/models/inkling2/test_core_ops.py -q -p no:cacheprovider
 ```
 
 Results on the untuned port: [BENCH.md](BENCH.md#unit-tests).
@@ -256,10 +272,12 @@ Results on the untuned port: [BENCH.md](BENCH.md#unit-tests).
 | Item | Why it matters |
 |---|---|
 | Upstream's unit tests on the tuned tree | the tuning was gated end to end, not by the unit tests |
-| #69165 on this rig | NVLink, the drafter and vision are outside what that PR reports. Only its software fp8 KV path was tried here ([Long windows](#long-windows)) |
-| The drafter's fixed cost | a step with one verified draft costs 10.0 ms against 6.95 with none. The drafter still drafts all 7 when few are verified |
-| Prefill all-reduce | 11.5% of prefill is NCCL all-reduce, 96 per 2,048-token chunk. Moving those to vLLM's own NVLink kernel (limit raised to 16 MiB) changed nothing, and larger chunks do not boot |
+| The merged upstream path (#69165) on this rig | NVLink, the drafter and vision are outside what that PR reports. Only its software fp8 KV path was tried here ([Long windows](#long-windows)) |
+| The drafter's fixed cost | a step with one verified draft costs 8.3 ms against 6.5 with none. The drafter still drafts all 7 when few are verified |
+| The draft-length policy | it trails the best fixed draft count for a workload by about 2% to 5% on 512-token runs ([BENCH.md](BENCH.md#step-cost-by-verified-drafts)) |
+| Prefill all-reduce | 11.5% of prefill was NCCL all-reduce on the previous build, 96 per 2,048-token chunk. Moving those to vLLM's own NVLink kernel (limit raised to 16 MiB) changed nothing, a push all-reduce over the NVLink pair is within 1%, and larger chunks do not boot |
 | Prefill above 300 W | both cards sit at the cap for the whole prefill. Not tried higher |
 | Reasoning loops against draft length, on the full GSM8K (1,319) | across six runs of the first 200, the two runs that verified up to 7 drafts had 3 questions loop to the token cap and the four runs with 3 or none had 1 ([BENCH.md](BENCH.md#reasoning-loops-and-draft-length)). Too few to call |
 | Sustained use near the end of the window | the shipped config was filled to 190K five times and the text-only modes close to their windows once each; none was run for long |
 | Sustained serving | only short runs so far |
+| Not re-run on the current build | prefix reuse, a stream beside a cold prefill, the rows at `--max-num-seqs 64`, fills of the long windows, and the 262,144 window at 8,192-token chunks |
