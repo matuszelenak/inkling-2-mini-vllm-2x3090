@@ -10,7 +10,8 @@
 # and fail the build otherwise: bump the digest and re-derive, do not force.
 FROM vllm/vllm-openai:inkling-2-mini@sha256:c2dc759f5984f69c1e2418c6af7c26eb756f5ed2a8934c768ae1253645d1449e
 
-COPY install_sm86_kernels.py apply_sm86_patch.py patches/sm86-tune.diff patches/draft_vocab_rank.json \
+COPY install_sm86_kernels.py apply_sm86_patch.py patches/sm86-tune.diff patches/sm86-fp8kv.diff \
+     patches/draft_vocab_rank.json \
      csrc/inkling_sm80_cuda.cu csrc/build.sh /tmp/sm86/
 
 # 1. Compiled kernels. The image's _C / _moe_C extensions are Blackwell-only;
@@ -33,12 +34,16 @@ COPY install_sm86_kernels.py apply_sm86_patch.py patches/sm86-tune.diff patches/
 #    GPU needed): csrc/inkling_sm80_cuda.cu (conv/mix, routing, loop
 #    controller and drafter kernels; sm_80 code, which sm_86 and sm_89 run)
 #    and the all-gather kernel inside tp2_nvlink.py.
+# 5. FP8 KV cache (patches/sm86-fp8kv.diff): E4M3 encoded and decoded in
+#    software, for --kv-cache-dtype fp8 only; the default bf16 cache does not
+#    reach it (NOTES.md, "FP8 KV cache").
 RUN set -eux; \
     site="$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"; \
     test -d "$site/vllm/models/inkling2"; \
     python3 /tmp/sm86/install_sm86_kernels.py "$site"; \
     python3 /tmp/sm86/apply_sm86_patch.py "$site"; \
     patch -p1 --fuzz=0 -d "$site" < /tmp/sm86/sm86-tune.diff; \
+    patch -p1 --fuzz=0 -d "$site" < /tmp/sm86/sm86-fp8kv.diff; \
     install -m 644 /tmp/sm86/draft_vocab_rank.json "$site/vllm/models/inkling2/draft_vocab_rank.json"; \
     OUT_DIR="$site/vllm/models/inkling2/_sm80" bash /tmp/sm86/build.sh; \
     ls "$site"/vllm/models/inkling2/_sm80/_inkling_sm80_cuda*.so; \
@@ -65,6 +70,8 @@ mod.prebuild("8.0"); assert mod._load_built() is not None' \
         "$site/vllm/models/inkling2/nvidia/ops/linear.py" \
         "$site/vllm/models/inkling2/nvidia/ops/moe_sm90.py" \
         "$site/vllm/models/inkling2/nvidia/ops/sconv.py" \
+        "$site/vllm/models/inkling2/nvidia/ops/nvfp4.py" \
+        "$site/vllm/models/inkling2/nvidia/ops/__init__.py" \
         "$site/vllm/models/inkling/nvidia/sconv_swa_attn.py" \
         "$site/vllm/distributed/device_communicators/cuda_communicator.py" \
         "$site/vllm/distributed/device_communicators/tp2_nvlink.py" \

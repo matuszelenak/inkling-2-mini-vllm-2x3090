@@ -86,6 +86,7 @@ The checkpoint is read from `~/.cache/huggingface` and never downloaded at boot,
 - The server takes 8 requests at once. While one of them is prefilling a long prompt, the others slow to a batch of tokens about every 1.3 seconds until it's done.
 
 - vLLM's own Ampere path ([vllm-project/vllm#69165](https://github.com/vllm-project/vllm/pull/69165)) merged on November 27 and is in the nightlies. Once it ships in a release, I'll likely converge the configuration onto it.
+- **This fork** adds an optional fp8 KV cache (`--kv-cache-dtype fp8`, commented in `docker-compose.yml`): about 1.7x the KV tokens for a small accuracy cost; on the November 29 build, with fp8 on both sides, 5% faster decode and 10% faster prefill than the November 23 build. Measured on a pair without an NVLink bridge; see [NOTES.md](NOTES.md#fp8-kv-cache).
 
 ## License
 
